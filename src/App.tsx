@@ -883,7 +883,7 @@ function MainLayout({
         <AutoUpdaterModal
           updateInfo={updateInfo}
           updateReady={updateReady}
-          progressData={dlProgress}
+          progressData={dlProgress || null}
           isRtl={isRtl}
           setUpdateInfo={setUpdateInfo}
         />,
