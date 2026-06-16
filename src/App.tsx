@@ -206,7 +206,7 @@ export default function App() {
   // Auto Updater State
   const [updateInfo, setUpdateInfo] = useState<any>(null);
   const [updateReady, setUpdateReady] = useState(false);
-  const [progressData, setDownloadProgress] = useState<any>(null);
+  const [dlProgress, setDownloadProgress] = useState<any>(null);
 
   useEffect(() => {
     if ((window as any).electron) {
@@ -883,7 +883,7 @@ function MainLayout({
         <AutoUpdaterModal
           updateInfo={updateInfo}
           updateReady={updateReady}
-          progressData={progressData}
+          progressData={dlProgress}
           isRtl={isRtl}
           setUpdateInfo={setUpdateInfo}
         />,
