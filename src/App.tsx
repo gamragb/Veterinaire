@@ -206,14 +206,14 @@ export default function App() {
   // Auto Updater State
   const [updateInfo, setUpdateInfo] = useState<any>(null);
   const [updateReady, setUpdateReady] = useState(false);
-  const [dlProgress, setDownloadProgress] = useState<any>(null);
+  const [updaterTrigger, setUpdaterTrigger] = useState(0);
 
   useEffect(() => {
     if ((window as any).electron) {
       (window as any).electron.onUpdateAvailable((info: any) => {
         setUpdateInfo(info || { version: "جديد", releaseNotes: "تم العثور على تحديث." });
         setUpdateReady(false);
-        setDownloadProgress(null);
+        (window as any).updaterProgress = null; setUpdaterTrigger(t => t + 1);
       });
       (window as any).electron.onUpdateDownloaded((info: any) => {
         setUpdateInfo(info || { version: "جديد", releaseNotes: "تم تحميل التحديث." });
@@ -221,7 +221,7 @@ export default function App() {
       });
       if ((window as any).electron.onDownloadProgress) {
         (window as any).electron.onDownloadProgress((progressObj: any) => {
-          setDownloadProgress(progressObj);
+          (window as any).updaterProgress = progressObj; setUpdaterTrigger(t => t + 1);
         });
       }
     }
@@ -883,7 +883,7 @@ function MainLayout({
         <AutoUpdaterModal
           updateInfo={updateInfo}
           updateReady={updateReady}
-          progressData={dlProgress || null}
+          progressData={(window as any).updaterProgress || null}
           isRtl={isRtl}
           setUpdateInfo={setUpdateInfo}
         />,
