@@ -137,9 +137,9 @@ export function Sidebar({
       <div className="border-t border-slate-100 p-8 space-y-6">
         <button
           onClick={() => setActiveTab('notifications')}
-          className="flex w-full items-center justify-center gap-3 rounded-2xl bg-primary/10 border border-primary/20 px-4 py-4 text-[10px] font-black uppercase tracking-[0.2em] text-primary transition-all hover:bg-primary hover:text-white"
+          className="group flex w-full items-center justify-center gap-3 rounded-2xl bg-primary/10 border border-primary/20 px-4 py-4 text-[10px] font-black uppercase tracking-[0.2em] text-primary transition-all duration-300 hover:bg-primary hover:text-white hover:shadow-xl hover:shadow-primary/30"
         >
-          <Bell size={18} strokeWidth={3} />
+          <Bell size={18} strokeWidth={3} className="group-hover:animate-bounce" />
           {isRtl ? t('notifications') : "Notifications"}
         </button>
 
