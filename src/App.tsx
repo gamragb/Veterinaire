@@ -68,6 +68,7 @@ import {
  } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { storage } from "./storage";
+import { hashPassword, isHashed } from "./crypto";
 import type {
   Client,
   Product,
@@ -158,7 +159,13 @@ export function getDebtStatus(client: any, isRtl: boolean) {
 }
 
 export default function App() {
-  const [appData, setAppData] = useState<AppData>(storage.getData());
+  const [appData, setAppData] = useState<AppData | null>(null);
+
+  useEffect(() => {
+    storage.initAsync().then(data => setAppData(data));
+  }, []);
+
+  if (!appData) return <div className="flex items-center justify-center min-h-screen text-indigo-600 font-bold">Loading POS System...</div>;
 
   const lang = appData.settings?.language || "ar";
   const t = (key: string) => (translations as any)[lang]?.[key] || key;
@@ -376,16 +383,27 @@ export default function App() {
     root.style.setProperty("--primary-glow", primary + "0d");
   }, [appData.settings?.primaryColor, appData.settings?.accentColor]);
 
-  const handleLogin = (username: string, pass: string) => {
+  const handleLogin = async (username: string, pass: string) => {
     if (!username || !pass) {
       setLoginError(isRtl ? "يرجى إدخال اسم المستخدم وكلمة المرور" : "Please enter username and password");
       return;
     }
     
     const users = appData.users || [];
-    const validUser = users.find(u => u.username === username && u.password === pass);
+    const hashedAttempt = await hashPassword(pass);
+    
+    // Find valid user (support both legacy plain text and new hashed passwords)
+    let validUser = users.find(u => u.username === username && (u.password === pass || u.password === hashedAttempt));
 
     if (validUser) {
+      // Auto-migrate legacy plain text to hashed
+      if (validUser.password === pass && !isHashed(pass)) {
+        setAppData((prev: AppData) => ({
+          ...prev,
+          users: (prev.users || []).map(u => u.id === validUser!.id ? { ...u, password: hashedAttempt } : u)
+        }));
+      }
+
       setIsAuthenticated(true);
       setActiveUserId(validUser.id);
       setLoginError(null);
@@ -1863,9 +1881,12 @@ export function SettingsView({
     }));
   };
 
-  const handlePassChange = (e: React.FormEvent) => {
+  const handlePassChange = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (currentPass !== appData.user.password) {
+    const hashedCurrent = await hashPassword(currentPass);
+    const validCurrent = (currentPass === appData.user.password) || (hashedCurrent === appData.user.password);
+    
+    if (!validCurrent) {
       setPassMsg({
         type: "error",
         text: isRtl
@@ -1881,10 +1902,18 @@ export function SettingsView({
       });
       return;
     }
-    setAppData((prev: AppData) => ({
-      ...prev,
-      user: { ...prev.user, password: newPass },
-    }));
+    
+    const hashedNew = await hashPassword(newPass);
+    setAppData((prev: AppData) => {
+      // Update legacy user
+      const next = { ...prev, user: { ...prev.user, password: hashedNew } };
+      // Also update in users list if it exists
+      if (currentUser && next.users) {
+        next.users = next.users.map(u => u.id === currentUser.id ? { ...u, password: hashedNew } : u);
+      }
+      return next;
+    });
+    
     setPassMsg({
       type: "success",
       text: isRtl ? "تم تغيير كلمة المرور" : "Password changed",
@@ -2051,15 +2080,20 @@ export function SettingsView({
         <div className="flex flex-wrap gap-4">
           <button
             className="px-8 py-5 rounded-2xl bg-white border border-slate-200 text-slate-600 font-black text-[10px] uppercase tracking-[0.2em] hover:bg-slate-50 transition-all flex items-center gap-3 shadow-sm"
-            onClick={() => {
-              const blob = new Blob([JSON.stringify(appData, null, 2)], {
-                type: "application/json",
-              });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `pos-backup-${new Date().toISOString().split("T")[0]}.json`;
-              a.click();
+            onClick={async () => {
+              if ((window as any).electron && (window as any).electron.exportBackup) {
+                const success = await (window as any).electron.exportBackup(appData);
+                if (success) alert(isRtl ? "تم تصدير النسخة الاحتياطية بنجاح" : "Backup exported successfully");
+              } else {
+                const blob = new Blob([JSON.stringify(appData, null, 2)], {
+                  type: "application/json",
+                });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `pos-backup-${new Date().toISOString().split("T")[0]}.json`;
+                a.click();
+              }
             }}
           >
             <Download size={18} />
@@ -2067,10 +2101,33 @@ export function SettingsView({
           </button>
 
           <button
+            className="px-8 py-5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 font-black text-[10px] uppercase tracking-[0.2em] hover:bg-emerald-600 hover:text-white transition-all flex items-center gap-3 shadow-sm"
+            onClick={async () => {
+              if ((window as any).electron && (window as any).electron.importBackup) {
+                const data = await (window as any).electron.importBackup();
+                if (data) {
+                  if (confirm(isRtl ? "هل أنت متأكد؟ سيتم استبدال جميع البيانات الحالية بالنسخة الاحتياطية!" : "Are you sure? Current data will be replaced by the backup!")) {
+                    await (window as any).electron.writeDatabase(data);
+                    window.location.reload();
+                  }
+                }
+              } else {
+                alert(isRtl ? "غير مدعوم في المتصفح" : "Not supported in browser");
+              }
+            }}
+          >
+            <Download size={18} className="rotate-180" />
+            {isRtl ? "استيراد" : "Import"}
+          </button>
+
+          <button
             className="px-8 py-5 rounded-2xl bg-red-50 border border-red-200 text-red-600 font-black text-[10px] uppercase tracking-[0.2em] hover:bg-red-600 hover:text-white transition-all flex items-center gap-3 shadow-sm"
-            onClick={() => {
+            onClick={async () => {
               if (confirm("هل أنت متأكد؟ سيتم مسح جميع البيانات نهائياً!")) {
                 localStorage.removeItem("POS_LOCAL_DATA");
+                if ((window as any).electron && (window as any).electron.writeDatabase) {
+                  await (window as any).electron.writeDatabase(null); // Will reset
+                }
                 window.location.reload();
               }
             }}

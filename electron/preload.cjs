@@ -22,5 +22,9 @@ contextBridge.exposeInMainWorld('electron', {
   onUpdateNotAvailable: (callback) => {
     ipcRenderer.removeAllListeners('update_not_available');
     ipcRenderer.on('update_not_available', () => callback());
-  }
+  },
+  readDatabase: () => ipcRenderer.invoke('read_db'),
+  writeDatabase: (data) => ipcRenderer.invoke('write_db', data),
+  exportBackup: (data) => ipcRenderer.invoke('export_backup', data),
+  importBackup: () => ipcRenderer.invoke('import_backup')
 });

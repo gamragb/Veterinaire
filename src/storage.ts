@@ -205,14 +205,53 @@ const defaultData: AppData = {
   }
 };
 
+let cachedData: AppData | null = null;
+
 export const storage = {
-  getData: (): AppData => {
+  initAsync: async (): Promise<AppData> => {
+    if ((window as any).electron && (window as any).electron.readDatabase) {
+      try {
+        let data = await (window as any).electron.readDatabase();
+        if (!data) {
+          // Migration from localStorage
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            data = JSON.parse(raw);
+            await (window as any).electron.writeDatabase(data);
+          } else {
+            data = defaultData;
+          }
+        }
+        cachedData = {
+          ...defaultData,
+          ...data,
+          settings: { ...defaultData.settings, ...(data.settings || {}) },
+          reorderList: data.reorderList || [],
+          products: data.products || [],
+          categories: data.categories || [],
+          clients: data.clients || [],
+          cheques: data.cheques || [],
+          sales: data.sales || [],
+          suppliers: data.suppliers || [],
+          users: data.users || defaultData.users,
+          activityLogs: data.activityLogs || [],
+          notifications: data.notifications || [],
+        };
+        return cachedData;
+      } catch (e) {
+        console.error("Failed to load IPC data", e);
+      }
+    }
+    
+    // Fallback for Web
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaultData;
+    if (!raw) {
+      cachedData = defaultData;
+      return cachedData;
+    }
     try {
       const parsed = JSON.parse(raw);
-      // Ensure all arrays exist
-      return {
+      cachedData = {
         ...defaultData,
         ...parsed,
         settings: { ...defaultData.settings, ...(parsed.settings || {}) },
@@ -227,13 +266,24 @@ export const storage = {
         activityLogs: parsed.activityLogs || [],
         notifications: parsed.notifications || [],
       };
+      return cachedData;
     } catch {
-      return defaultData;
+      cachedData = defaultData;
+      return cachedData;
     }
   },
 
+  getData: (): AppData => {
+    return cachedData || defaultData;
+  },
+
   saveData: (data: AppData) => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    cachedData = data;
+    if ((window as any).electron && (window as any).electron.writeDatabase) {
+      (window as any).electron.writeDatabase(data);
+    } else {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
   },
 
   update: (key: keyof AppData, value: any) => {

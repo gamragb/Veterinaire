@@ -1,5 +1,6 @@
 const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const { autoUpdater } = require('electron-updater');
 const log = require('electron-log');
 
@@ -90,4 +91,65 @@ ipcMain.on('check_for_updates', () => {
 ipcMain.on('install_update', () => {
   log.info('Install update requested by frontend');
   autoUpdater.quitAndInstall();
+});
+
+// --- Database & Storage IPC ---
+const dbPath = path.join(app.getPath('userData'), 'database.json');
+
+ipcMain.handle('read_db', async () => {
+  try {
+    if (!fs.existsSync(dbPath)) return null;
+    const data = fs.readFileSync(dbPath, 'utf8');
+    return JSON.parse(data);
+  } catch (error) {
+    log.error('Failed to read database:', error);
+    return null;
+  }
+});
+
+ipcMain.handle('write_db', async (event, data) => {
+  try {
+    fs.writeFileSync(dbPath, JSON.stringify(data), 'utf8');
+    return true;
+  } catch (error) {
+    log.error('Failed to write database:', error);
+    return false;
+  }
+});
+
+// --- Backup & Restore IPC ---
+ipcMain.handle('export_backup', async (event, data) => {
+  const { canceled, filePath } = await dialog.showSaveDialog({
+    title: 'Export Backup',
+    defaultPath: `MOURAD_Backup_${new Date().toISOString().slice(0,10)}.json`,
+    filters: [{ name: 'JSON Files', extensions: ['json'] }]
+  });
+  
+  if (canceled || !filePath) return false;
+  
+  try {
+    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+    return true;
+  } catch (error) {
+    log.error('Backup export failed:', error);
+    return false;
+  }
+});
+
+ipcMain.handle('import_backup', async () => {
+  const { canceled, filePaths } = await dialog.showOpenDialog({
+    title: 'Import Backup',
+    properties: ['openFile'],
+    filters: [{ name: 'JSON Files', extensions: ['json'] }]
+  });
+  
+  if (canceled || filePaths.length === 0) return null;
+  
+  try {
+    const data = fs.readFileSync(filePaths[0], 'utf8');
+    return JSON.parse(data);
+  } catch (error) {
+    log.error('Backup import failed:', error);
+    return null;
+  }
 });

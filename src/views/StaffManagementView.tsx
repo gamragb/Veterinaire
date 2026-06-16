@@ -3,6 +3,7 @@ import { useState } from "react";
 import { motion } from "motion/react";
 import { UserPlus, ShieldAlert, Key, Trash2 } from "lucide-react";
 import { storage, UserProfile } from "../storage";
+import { hashPassword } from "../crypto";
 
 export function StaffManagementView({ currentUser,
   onRefresh,
@@ -29,7 +30,7 @@ export function StaffManagementView({ currentUser,
     financials: false,
   });
 
-  const handleAddUser = (e: React.FormEvent) => {
+  const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUsername || !newPassword) return;
 
@@ -38,10 +39,12 @@ export function StaffManagementView({ currentUser,
       return;
     }
 
+    const hashedPass = await hashPassword(newPassword);
+
     const newUser: UserProfile = {
       id: Date.now().toString(),
       username: newUsername,
-      password: newPassword,
+      password: hashedPass,
       role: newRole,
       permissions: newRole === 'admin' ? {
         stock: true,
