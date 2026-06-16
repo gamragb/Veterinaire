@@ -200,17 +200,24 @@ export default function App() {
   // Auto Updater State
   const [updateInfo, setUpdateInfo] = useState<any>(null);
   const [updateReady, setUpdateReady] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<any>(null);
 
   useEffect(() => {
     if ((window as any).electron) {
       (window as any).electron.onUpdateAvailable((info: any) => {
         setUpdateInfo(info || { version: "جديد", releaseNotes: "تم العثور على تحديث." });
         setUpdateReady(false);
+        setDownloadProgress(null);
       });
       (window as any).electron.onUpdateDownloaded((info: any) => {
         setUpdateInfo(info || { version: "جديد", releaseNotes: "تم تحميل التحديث." });
         setUpdateReady(true);
       });
+      if ((window as any).electron.onDownloadProgress) {
+        (window as any).electron.onDownloadProgress((progressObj: any) => {
+          setDownloadProgress(progressObj);
+        });
+      }
     }
   }, []);
 
@@ -897,10 +904,21 @@ function MainLayout({
                   {isRtl ? "تثبيت الآن" : "Install Now"}
                 </button>
               ) : (
-                <button disabled className="flex-1 py-3 px-4 bg-blue-600/50 text-white rounded-xl font-bold flex items-center justify-center gap-2 cursor-wait">
-                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  {isRtl ? "جاري التحميل..." : "Downloading..."}
-                </button>
+                <div className="flex-1 flex flex-col gap-2">
+                  <button disabled className="w-full py-3 px-4 bg-blue-600/50 text-white rounded-xl font-bold flex items-center justify-center gap-2 cursor-wait">
+                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    {downloadProgress 
+                      ? (isRtl ? `جاري التحميل... ${Math.round(downloadProgress.percent)}%` : `Downloading... ${Math.round(downloadProgress.percent)}%`)
+                      : (isRtl ? "جاري التحميل..." : "Downloading...")}
+                  </button>
+                  {downloadProgress && (
+                    <div className="text-center text-xs font-bold text-slate-500 mt-1">
+                      {isRtl 
+                        ? `${(downloadProgress.transferred / 1048576).toFixed(1)} ميغابايت / ${(downloadProgress.total / 1048576).toFixed(1)} ميغابايت`
+                        : `${(downloadProgress.transferred / 1048576).toFixed(1)} MB / ${(downloadProgress.total / 1048576).toFixed(1)} MB`}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           </motion.div>

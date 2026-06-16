@@ -384,7 +384,7 @@ export default function GamraStockView({ permissions, appData, setAppData, langu
                     <div className="space-y-2 md:col-span-3 relative">
                       <div className="flex items-center justify-between px-1">
                         <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t('supplier')}</label>
-                        <button type="button" className="text-[9px] font-black text-indigo-600 uppercase tracking-widest hover:text-indigo-800 transition-colors">+ {t('add_supplier')}</button>
+                        <button type="button" className="text-[9px] font-black text-indigo-600 uppercase tracking-widest hover:text-indigo-800 transition-colors">+ {t('new_btn')}</button>
                       </div>
                       <select className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:border-indigo-500 focus:bg-white outline-none transition-all cursor-pointer font-medium text-slate-700" value={supplier} onChange={e => setSupplier(e.target.value)}>
                         <option value="">{t('supplier_select')}</option>
@@ -408,7 +408,7 @@ export default function GamraStockView({ permissions, appData, setAppData, langu
                     </div>
 
                     <div className="space-y-2 md:col-span-1">
-                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t('min_qty_alert')}</label>
+                      <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t('alert_label')}</label>
                       <input required type="number" min="0" placeholder="5" className="w-full bg-slate-50/50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:border-indigo-500 focus:bg-white outline-none transition-all font-medium text-slate-700 text-center" value={minQty} onChange={e => setMinQty(e.target.value)} />
                     </div>
                   </div>

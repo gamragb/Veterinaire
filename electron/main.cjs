@@ -73,6 +73,10 @@ autoUpdater.on('update-downloaded', (info) => {
   mainWindow.webContents.send('update_downloaded', info);
 });
 
+autoUpdater.on('download-progress', (progressObj) => {
+  mainWindow.webContents.send('download_progress', progressObj);
+});
+
 autoUpdater.on('error', (err) => {
   log.error('Error in auto-updater. ' + err);
   mainWindow.webContents.send('update_error', err == null ? "Error" : err.toString());

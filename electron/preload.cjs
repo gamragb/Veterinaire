@@ -10,6 +10,10 @@ contextBridge.exposeInMainWorld('electron', {
     ipcRenderer.removeAllListeners('update_downloaded');
     ipcRenderer.on('update_downloaded', (e, info) => callback(info));
   },
+  onDownloadProgress: (callback) => {
+    ipcRenderer.removeAllListeners('download_progress');
+    ipcRenderer.on('download_progress', (e, progressObj) => callback(progressObj));
+  },
   installUpdate: () => ipcRenderer.send('install_update'),
   onUpdateError: (callback) => {
     ipcRenderer.removeAllListeners('update_error');
