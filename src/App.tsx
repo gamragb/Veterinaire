@@ -165,21 +165,19 @@ export default function App() {
     storage.initAsync().then(data => setAppData(data));
   }, []);
 
-  if (!appData) return <div className="flex items-center justify-center min-h-screen text-indigo-600 font-bold">Loading POS System...</div>;
-
-  const lang = appData.settings?.language || "ar";
+  const lang = appData?.settings?.language || "ar";
   const t = (key: string) => (translations as any)[lang]?.[key] || key;
   const isRtl = lang === "ar";
 
   const getInvoiceNumber = (saleId: string) => {
     if (!saleId) return "000001";
     if (saleId.startsWith("DRAFT-")) return "000000";
-    const sorted = [...appData.sales].sort(
+    const sorted = [...(appData?.sales || [])].sort(
       (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()
     );
     const index = sorted.findIndex((s) => s.id === saleId);
     if (index === -1) {
-      return String(appData.sales.length + 1).padStart(6, "0");
+      return String((appData?.sales || []).length + 1).padStart(6, "0");
     }
     return String(index + 1).padStart(6, "0");
   };
@@ -196,7 +194,7 @@ export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [activeUserId, setActiveUserId] = useState<string | null>(null);
   const [loginError, setLoginError] = useState<string | null>(null);
-  const currentUser = appData.users?.find((u: any) => u.id === activeUserId) || null;
+  const currentUser = appData?.users?.find((u: any) => u.id === activeUserId) || null;
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
 
   // Firebase auth & cloud sync state integration
@@ -363,25 +361,27 @@ export default function App() {
   };
 
   const lowStockProducts = useMemo(() => {
-    return appData.products.filter((p) => p.qty <= (p.minQty || 5));
-  }, [appData.products]);
+    return appData?.products?.filter((p) => p.qty <= (p.minQty || 5)) || [];
+  }, [appData?.products]);
 
   // Sync with local storage
   useEffect(() => {
-    storage.saveData(appData);
+    if (appData) {
+      storage.saveData(appData);
+    }
   }, [appData]);
 
   // Inject Theme Styles
   useEffect(() => {
     const root = document.documentElement;
-    const primary = appData.settings?.primaryColor || "#2563eb";
-    const accent = appData.settings?.accentColor || "#10b981";
+    const primary = appData?.settings?.primaryColor || "#2563eb";
+    const accent = appData?.settings?.accentColor || "#10b981";
 
     root.style.setProperty("--primary", primary);
     root.style.setProperty("--primary-hover", primary + "dd");
     root.style.setProperty("--accent", accent);
     root.style.setProperty("--primary-glow", primary + "0d");
-  }, [appData.settings?.primaryColor, appData.settings?.accentColor]);
+  }, [appData?.settings?.primaryColor, appData?.settings?.accentColor]);
 
   const handleLogin = async (username: string, pass: string) => {
     if (!username || !pass) {
@@ -389,7 +389,7 @@ export default function App() {
       return;
     }
     
-    const users = appData.users || [];
+    const users = appData?.users || [];
     const hashedAttempt = await hashPassword(pass);
     
     // Find valid user (support both legacy plain text and new hashed passwords)
@@ -419,6 +419,8 @@ export default function App() {
     setIsAuthenticated(false);
     setActiveUserId(null);
   };
+
+  if (!appData) return <div className="flex items-center justify-center min-h-screen text-indigo-600 font-bold">Loading POS System...</div>;
 
   if (!isAuthenticated) {
     return (
