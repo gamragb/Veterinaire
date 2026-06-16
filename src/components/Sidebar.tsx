@@ -76,11 +76,11 @@ export function Sidebar({
     >
       <div className="flex flex-col h-auto pt-8 pb-4 items-center px-6 border-b border-slate-100">
         <div className="flex items-center gap-4 w-full justify-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-white shadow-xl shadow-primary/20 rotate-3 group cursor-default">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-blue-600 text-white shadow-xl shadow-primary/30 rotate-3 group cursor-default transition-all duration-300 hover:shadow-primary/50 hover:scale-105">
             <ShoppingBag
               size={24}
               strokeWidth={3}
-              className="group-hover:-rotate-12 transition-transform"
+              className="group-hover:rotate-12 transition-transform duration-300"
             />
           </div>
           <div className={isRtl ? "text-right" : "text-left"}>
