@@ -6,12 +6,12 @@ const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 pkg.build.publish = {
   provider: "github",
   owner: "gamragb",
-  repo: "MOURAD"
+  repo: "GAMRA"
 };
 
 // Keep the C:/ output dir to bypass OneDrive
 pkg.build.directories = {
-  output: "C:/MOURAD_BUILD_OUTPUT"
+  output: "C:/GAMRA_BUILD_OUTPUT"
 };
 
 // Update the publish script to use our node script

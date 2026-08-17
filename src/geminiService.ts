@@ -8,7 +8,7 @@ export interface AIAnalysis {
   summary: string;
 }
 
-export async function analyzeStoreData(token: string | null, products: any[], sales: any[]): Promise<AIAnalysis> {
+export async function analyzeStoreData(token: string | null, products: any[], sales: any[], apiKey?: string): Promise<AIAnalysis> {
   try {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
@@ -20,7 +20,7 @@ export async function analyzeStoreData(token: string | null, products: any[], sa
     const response = await fetch("/api/analyze", {
       method: "POST",
       headers,
-      body: JSON.stringify({ products, sales }),
+      body: JSON.stringify({ products, sales, apiKey }),
     });
 
     if (!response.ok) {

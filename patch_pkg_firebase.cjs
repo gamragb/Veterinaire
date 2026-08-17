@@ -5,7 +5,7 @@ const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 // Update build publish configuration to use generic server
 pkg.build.publish = {
   provider: "generic",
-  url: "https://mourad-updates.web.app"
+  url: "https://gamra-updates.web.app"
 };
 
 // Update publish script to deploy to firebase hosting instead of github

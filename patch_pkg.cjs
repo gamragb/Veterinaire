@@ -11,8 +11,8 @@ pkg.scripts["build:electron"] = "vite build && electron-builder";
 pkg.scripts["publish"] = "vite build && electron-builder --publish always";
 
 pkg.build = {
-  "appId": "com.mourad.pos",
-  "productName": "MOURAD",
+  "appId": "com.gamra.pos",
+  "productName": "GAMRA",
   "directories": {
     "output": "release"
   },
@@ -27,7 +27,7 @@ pkg.build = {
   "publish": {
     "provider": "github",
     "owner": "YOUR_GITHUB_USERNAME",
-    "repo": "MOURAD_REPO_NAME"
+    "repo": "GAMRA_REPO_NAME"
   }
 };
 

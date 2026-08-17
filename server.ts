@@ -1,6 +1,5 @@
 import express from "express";
 import path from "path";
-import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
 import { OAuth2Client } from "google-auth-library";
 
@@ -8,7 +7,7 @@ const oauthClient = new OAuth2Client();
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = 3010;
 
   // Body parsing middleware
   app.use(express.json({ limit: "10mb" }));
@@ -30,34 +29,34 @@ async function startServer() {
   app.post("/api/analyze", async (req, res) => {
     try {
       const authHeader = req.headers.authorization;
-      if (!authHeader || !authHeader.startsWith("Bearer ")) {
-        return res.status(401).json({ error: "UNAUTHORIZED", message: "Missing or invalid token" });
-      }
-
-      const accessToken = authHeader.split("Bearer ")[1];
-      try {
-        const tokenInfo = await oauthClient.getTokenInfo(accessToken);
-        if (!tokenInfo.email) {
-          throw new Error("Invalid token scope");
+      if (authHeader && authHeader.startsWith("Bearer ")) {
+        const accessToken = authHeader.split("Bearer ")[1];
+        try {
+          const tokenInfo = await oauthClient.getTokenInfo(accessToken);
+          if (!tokenInfo.email) {
+            throw new Error("Invalid token scope");
+          }
+        } catch (err) {
+          console.warn("Invalid or expired token, but allowing local request");
         }
-      } catch (err) {
-        return res.status(401).json({ error: "UNAUTHORIZED", message: "Invalid or expired token" });
       }
 
-      const { products, sales } = req.body;
+      const { products, sales, apiKey } = req.body;
       if (!products || !sales) {
         return res.status(400).json({ error: "Missing products or sales data" });
       }
 
+      const finalApiKey = apiKey || process.env.GEMINI_API_KEY;
+
       // Check if API key is configured
-      if (!process.env.GEMINI_API_KEY) {
+      if (!finalApiKey) {
         return res.status(503).json({
           error: "API_KEY_MISSING",
           message: "الرجاء إعداد مفتاح GEMINI_API_KEY الخاص بك في إعدادات النظام لتتمكن من استخدام مستشار الذكاء الاصطناعي."
         });
       }
 
-      const ai = getAiClient();
+      const ai = new GoogleGenAI({ apiKey: finalApiKey });
 
       const prompt = `
         As an AI Retail Expert, analyze the following POS data and provide strategic insights in JSON format.
@@ -133,25 +132,40 @@ async function startServer() {
 
   // Vite integration
   if (process.env.NODE_ENV !== "production") {
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), "dist");
+    const { default: fs } = await import("fs");
+    const distPath = __dirname;
     app.use(express.static(distPath));
     app.get("*", (req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+      try {
+        const html = fs.readFileSync(path.join(distPath, "index.html"), "utf8");
+        res.setHeader("Content-Type", "text/html");
+        res.send(html);
+      } catch (err) {
+        res.sendFile(path.join(distPath, "index.html"));
+      }
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  const server = app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on port ${PORT} in ${process.env.NODE_ENV || 'development'} mode`);
+  });
+
+  server.on("error", (err: any) => {
+    if (err.code === "EADDRINUSE") {
+      console.warn(`Port ${PORT} is already in use. Assuming server is already running.`);
+    } else {
+      console.error("Express server error:", err);
+    }
   });
 }
 
 startServer().catch((err) => {
   console.error("Failed to start server:", err);
-  process.exit(1);
 });

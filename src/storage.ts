@@ -26,6 +26,9 @@ export interface TransactionRecord {
   note?: string;
   paymentMethod?: string;
   checkNumber?: string;
+  checkBank?: string;
+  checkOwner?: string;
+  checkDueDate?: string;
 }
 
 export interface Client {
@@ -38,6 +41,7 @@ export interface Client {
   transactions?: TransactionRecord[]; // new advanced tracking
   createdAt: string;
   dueDate?: string;
+  notes?: string;
 }
 
 export interface Cheque {
@@ -49,6 +53,19 @@ export interface Cheque {
   dueDate: string;
   status: 'pending' | 'paid' | 'bounced';
   createdAt: string;
+  type?: 'incoming' | 'outgoing';
+  partyName?: string;
+}
+
+export interface ProductHistoryRecord {
+  id: string;
+  date: string;
+  qtyChange: number; // negative for sales/deductions, positive for restocks
+  reason: 'sale' | 'adjustment' | 'restock' | 'return';
+  employeeName: string;
+  clientName?: string;
+  saleId?: string;
+  note?: string;
 }
 
 export interface Product {
@@ -60,8 +77,10 @@ export interface Product {
   qty: number;
   category: string;
   supplier?: string;
+  companyName?: string;
   minQty?: number;
   updatedAt: string;
+  history?: ProductHistoryRecord[];
 }
 
 export interface SaleItem {
@@ -70,6 +89,7 @@ export interface SaleItem {
   qty: number;
   price: number;
   costPrice: number;
+  supplier?: string;
 }
 
 export interface Sale {
@@ -80,10 +100,18 @@ export interface Sale {
   paymentMethod: 'cash' | 'card' | 'wallet' | 'credit' | 'check';
   type?: 'sale' | 'return';
   checkNumber?: string;
+  checkAmount?: number;
+  checkBank?: string;
+  checkOwner?: string;
+  checkDueDate?: string;
+  paidAmount?: number;
   items: SaleItem[];
   date: string;
   userId: string;
   clientId?: string;
+  clientName?: string;
+  employeeName?: string;
+  walkInClientName?: string;
 }
 
 export interface Supplier {
@@ -96,6 +124,28 @@ export interface Supplier {
   debt?: number; // Added from Gamra
   transactions?: TransactionRecord[]; // Added from Gamra
   createdAt: string;
+}
+
+export interface DamagedProduct {
+  id: string;
+  productId: string;
+  productName: string;
+  qty: number;
+  costPrice: number;
+  date: string;
+  reason?: string;
+}
+
+export interface StockAdjustment {
+  id: string;
+  productId: string;
+  productName: string;
+  qty: number;
+  costPrice?: number;
+  type: 'add' | 'subtract' | 'damaged' | 'return_to_supplier';
+  reason: string;
+  date: string;
+  employeeName?: string;
 }
 
 // --- New Interfaces from Gamra ---
@@ -155,15 +205,17 @@ export interface AppData {
   activityLogs?: ActivityLog[];
   notifications?: Notification[];
   activeUserId?: string | null;
+  stockAdjustments?: StockAdjustment[];
+  damagedProducts?: DamagedProduct[];
 }
 
 const defaultData: AppData = {
   products: [],
   categories: [
     { id: '1', name: 'عام' },
-    { id: '2', name: 'مشروبات' },
-    { id: '3', name: 'خضروات' },
-    { id: '4', name: 'ألبان' },
+    { id: '2', name: 'كهرباء' },
+    { id: '3', name: 'مضخات' },
+    { id: '4', name: 'أسلاك' },
   ],
   clients: [],
   cheques: [],
@@ -191,13 +243,19 @@ const defaultData: AppData = {
   ],
   activityLogs: [],
   notifications: [],
+  damagedProducts: [],
   settings: {
     shopName: 'متجري الاحترافي',
     currency: 'DH',
     theme: 'light',
     language: 'ar',
     primaryColor: '#2563eb', 
-    accentColor: '#10b981' 
+    accentColor: '#10b981',
+    invoiceFormat: 'ticket',
+    invoiceName: 'متجري الاحترافي',
+    invoicePhone: '',
+    invoiceTerms: '',
+    autoBackup: false
   },
   user: {
     authenticated: false,
@@ -206,6 +264,30 @@ const defaultData: AppData = {
 };
 
 let cachedData: AppData | null = null;
+
+// Helper to clean up corrupted data from a previous script bug
+const cleanCorruptedString = (str: string) => {
+  if (typeof str !== 'string') return str;
+  return str.replace(/\$?<span[^>]*>/g, '').replace(/<\/span>/g, '');
+};
+
+const sanitizeData = (data: any): any => {
+  if (Array.isArray(data)) {
+    return data.map(sanitizeData);
+  }
+  if (data !== null && typeof data === 'object') {
+    const cleaned: any = {};
+    for (const key in data) {
+      if (key === 'note' || key === 'description' || key === 'reason') {
+        cleaned[key] = cleanCorruptedString(data[key]);
+      } else {
+        cleaned[key] = sanitizeData(data[key]);
+      }
+    }
+    return cleaned;
+  }
+  return data;
+};
 
 export const storage = {
   initAsync: async (): Promise<AppData> => {
@@ -222,6 +304,9 @@ export const storage = {
             data = defaultData;
           }
         }
+        if (data) {
+          data = sanitizeData(data);
+        }
         cachedData = {
           ...defaultData,
           ...data,
@@ -233,9 +318,10 @@ export const storage = {
           cheques: data.cheques || [],
           sales: data.sales || [],
           suppliers: data.suppliers || [],
-          users: data.users || defaultData.users,
+          users: (data.users && data.users.length > 0) ? data.users : defaultData.users,
           activityLogs: data.activityLogs || [],
           notifications: data.notifications || [],
+          stockAdjustments: data.stockAdjustments || [],
         };
         return cachedData;
       } catch (e) {
@@ -262,9 +348,10 @@ export const storage = {
         cheques: parsed.cheques || [],
         sales: parsed.sales || [],
         suppliers: parsed.suppliers || [],
-        users: parsed.users || defaultData.users,
+        users: (parsed.users && parsed.users.length > 0) ? parsed.users : defaultData.users,
         activityLogs: parsed.activityLogs || [],
         notifications: parsed.notifications || [],
+        stockAdjustments: parsed.stockAdjustments || [],
       };
       return cachedData;
     } catch {

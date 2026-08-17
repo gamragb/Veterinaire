@@ -1,0 +1,684 @@
+import { translations, Language } from '../i18n';
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { AutoUpdaterModal } from "../components/AutoUpdaterModal";
+import { useState, useEffect, useMemo } from "react";
+import { PrintableInvoice } from "../components/PrintableInvoice";
+import { createPortal } from "react-dom";
+import {
+  ShoppingCart,
+  Package,
+  BarChart3,
+  LogOut,
+  Plus,
+  Minus,
+  Trash2,
+  Search,
+  Edit,
+  CreditCard,
+  TrendingUp,
+  AlertCircle,
+  Menu,
+  X,
+  Bell,
+  User,
+  Users,
+  UserPlus,
+  ShoppingBag,
+  Banknote,
+  Wallet,
+  Printer,
+  Clock,
+  ChevronRight,
+  Boxes,
+  History,
+  TrendingDown,
+  Truck,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Sparkles,
+  Bot,
+  BrainCircuit,
+  Settings,
+  ShieldCheck,
+  Globe,
+  Palette,
+  MapPin,
+  CalendarDays,
+  ListFilter,
+  Layers,
+  Archive,
+  Download,
+  Key,
+  Phone,
+  Upload,
+  Zap,
+  Paintbrush,
+  Lightbulb,
+  Wrench,
+  Droplet,
+  Hammer,
+  Mail,
+  CheckCircle,
+  FileText,
+  Receipt,
+ } from "lucide-react";
+import { motion, AnimatePresence } from "motion/react";
+import { storage } from "../storage";
+import { hashPassword, isHashed } from "../crypto";
+import type {
+  Client,
+  Product,
+  Category,
+  Sale,
+  PaymentRecord,
+  AppData,
+  Cheque,
+  Supplier,
+} from "../storage";
+import { analyzeStoreData, AIAnalysis } from "../geminiService";
+import {
+  saveBackupToCloud, 
+  loadBackupFromCloud, 
+} from "../driveSync";
+import { useGoogleLogin, googleLogout } from '@react-oauth/google';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  LineChart,
+  Line,
+} from "recharts";
+
+// --- Components ---
+import { Login } from "../components/Login";
+import { Sidebar } from "../components/Sidebar";
+import { StaffManagementView } from "../views/StaffManagementView";
+import { ActivityLogView } from "../views/ActivityLogView";
+import { NotificationsView } from "../views/NotificationsView";
+
+// --- Constants & Translations ---
+
+
+
+// --- Debt Status & Alert Helper ---
+export function getDebtStatus(client: any, isRtl: boolean) {
+  if (!client.debt || client.debt <= 0 || !client.dueDate) return null;
+  const due = new Date(client.dueDate);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  due.setHours(0, 0, 0, 0);
+  const diffTime = due.getTime() - today.getTime();
+  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+  if (diffDays < 0) {
+    const absDays = Math.abs(diffDays);
+    return {
+      status: "overdue" as const,
+      days: diffDays,
+      label: isRtl
+        ? `متأخر بـ ${absDays} يوم !`
+        : `En retard de ${absDays} j !`,
+      colorClass: "text-rose-600 bg-rose-50 border border-rose-100",
+      badgeClass: "bg-rose-500 text-white font-black",
+    };
+  } else if (diffDays === 0) {
+    return {
+      status: "due_today" as const,
+      days: 0,
+      label: isRtl ? "يستحق اليوم !" : "Échéance Aujourd'hui !",
+      colorClass:
+        "text-amber-600 bg-amber-50 border border-amber-200 animate-pulse",
+      badgeClass: "bg-amber-500 text-white font-black animate-pulse",
+    };
+  } else if (diffDays <= 3) {
+    return {
+      status: "near" as const,
+      days: diffDays,
+      label: isRtl
+        ? `يستحق بعد ${diffDays} أيام`
+        : `Échéance dans ${diffDays} j`,
+      colorClass: "text-amber-600 bg-amber-50/50 border border-amber-200",
+      badgeClass: "bg-amber-500/80 text-white font-black",
+    };
+  }
+  return {
+    status: "future" as const,
+    days: diffDays,
+    label: isRtl ? `متبقي ${diffDays} يوم` : `Reste ${diffDays} j`,
+    colorClass: "text-slate-500 bg-slate-50 border border-slate-100",
+    badgeClass: "bg-slate-400 text-white font-bold",
+  };
+}
+
+
+export function SettingsView({
+  appData,
+  setAppData,
+  t,
+  isRtl,
+  firebaseUser,
+  isFirebaseLoading,
+  syncStatus,
+  onBackup,
+  onRestore,
+  onLogin,
+  onLogout,
+  setSyncStatus,
+  currentUser,
+}: {
+  appData: AppData;
+  setAppData: any;
+  t: any;
+  isRtl: boolean;
+  firebaseUser: any;
+  isFirebaseLoading: boolean;
+  syncStatus: any;
+  onBackup: () => void;
+  onRestore: () => void;
+  onLogin: () => void;
+  onLogout: () => void;
+  setSyncStatus: any;
+  currentUser?: any;
+}) {
+  const [currentPass, setCurrentPass] = useState("");
+  const [newPass, setNewPass] = useState("");
+  const [passMsg, setPassMsg] = useState<{
+    type: "error" | "success";
+    text: string;
+  } | null>(null);
+
+  const [showPreviewModal, setShowPreviewModal] = useState(false);
+
+  const updateSettings = (key: string, value: any) => {
+    setAppData((prev: AppData) => ({
+      ...prev,
+      settings: { ...prev.settings, [key]: value },
+    }));
+  };
+
+  const handlePassChange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const hashedCurrent = await hashPassword(currentPass);
+    const validCurrent = (currentPass === appData.user.password) || (hashedCurrent === appData.user.password);
+    
+    if (!validCurrent) {
+      setPassMsg({
+        type: "error",
+        text: isRtl
+          ? "كلمة المرور الحالية خاطئة"
+          : "Current password incorrect",
+      });
+      return;
+    }
+    if (newPass.length < 4) {
+      setPassMsg({
+        type: "error",
+        text: isRtl ? "كلمة المرور قصيرة جداً" : "Password too short",
+      });
+      return;
+    }
+    
+    const hashedNew = await hashPassword(newPass);
+    setAppData((prev: AppData) => {
+      // Update legacy user
+      const next = { ...prev, user: { ...prev.user, password: hashedNew } };
+      // Also update in users list if it exists
+      if (currentUser && next.users) {
+        next.users = next.users.map(u => u.id === currentUser.id ? { ...u, password: hashedNew } : u);
+      }
+      return next;
+    });
+    
+    setPassMsg({
+      type: "success",
+      text: isRtl ? "تم تغيير كلمة المرور" : "Password changed",
+    });
+    setCurrentPass("");
+    setNewPass("");
+  };
+
+  const colors = [
+    { name: "Default Blue", primary: "#2563eb", accent: "#10b981" },
+    { name: "Royal Purple", primary: "#7c3aed", accent: "#f43f5e" },
+    { name: "Emerald", primary: "#059669", accent: "#8b5cf6" },
+    { name: "Sunset Orange", primary: "#ea580c", accent: "#3b82f6" },
+  ];
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="max-w-4xl mx-auto space-y-10"
+    >
+      {/* Unified Settings Card */}
+      <div className="premium-card">
+        <div className={`flex items-center gap-4 mb-10 ${isRtl ? "flex-row-reverse" : "flex-row"}`}>
+          <div className="h-14 w-14 rounded-2xl bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
+            <Globe size={28} />
+          </div>
+          <div className={isRtl ? "text-right flex-1" : "text-left flex-1"}>
+            <h3 className="text-2xl font-black text-slate-800 italic tracking-tight">
+              {isRtl ? "معلومات المتجر والفاتورة" : "Shop & Invoice Details"}
+            </h3>
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-1">
+              {isRtl ? "إعدادات التطبيق وشكل الطباعة" : "General app and printing settings"}
+            </p>
+          </div>
+          <button
+            onClick={() => setShowPreviewModal(true)}
+            className="px-6 py-3 rounded-xl bg-slate-900 text-white font-black text-[10px] uppercase tracking-widest hover:bg-black transition-all flex items-center justify-center gap-2 shadow-lg shadow-slate-900/20"
+          >
+            <Printer size={16} />
+            <span className="hidden sm:inline">{isRtl ? "معاينة الفاتورة" : "Preview"}</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
+          <div className={`space-y-2 ${isRtl ? "text-right" : "text-left"}`}>
+            <label className="form-label">{t("shop_name")}</label>
+            <input
+              type="text"
+              value={appData.settings.shopName || ""}
+              onChange={(e) => {
+                updateSettings("shopName", e.target.value);
+                // Also update invoice name for compatibility
+                updateSettings("invoiceName", e.target.value);
+              }}
+              className="form-input"
+            />
+          </div>
+          <div className={`space-y-2 ${isRtl ? "text-right" : "text-left"}`}>
+            <label className="form-label">{t("shop_phone")}</label>
+            <input
+              type="text"
+              placeholder={isRtl ? "مثال: 212600000000+" : "e.g. +212 600-000000"}
+              value={appData.settings.shopPhone || ""}
+              onChange={(e) => {
+                updateSettings("shopPhone", e.target.value);
+                // Also update invoice phone for compatibility
+                updateSettings("invoicePhone", e.target.value);
+              }}
+              className="form-input"
+            />
+          </div>
+          <div className={`space-y-2 ${isRtl ? "text-right" : "text-left"}`}>
+            <label className="form-label">{t("shop_address")}</label>
+            <input
+              type="text"
+              placeholder={isRtl ? "مثال: الدار البيضاء، المغرب" : "e.g. Casablanca, Morocco"}
+              value={appData.settings.shopAddress || ""}
+              onChange={(e) => updateSettings("shopAddress", e.target.value)}
+              className="form-input"
+            />
+          </div>
+          <div className={`space-y-2 ${isRtl ? "text-right" : "text-left"}`}>
+            <label className="form-label">{t("language")}</label>
+            <div className="flex gap-2">
+              {["ar", "fr", "en"].map((l) => (
+                <button
+                  key={l}
+                  onClick={() => updateSettings("language", l)}
+                  className={`flex-1 h-[42px] rounded-xl font-black uppercase tracking-widest text-xs transition-all ${
+                    appData.settings.language === l
+                      ? "bg-primary text-white shadow-md"
+                      : "bg-slate-50 border border-slate-200 text-slate-400"
+                  }`}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="border-t border-slate-100 pt-8 mt-4">
+          <div className={`space-y-4 ${isRtl ? "text-right" : "text-left"}`}>
+            <label className="form-label">
+              {isRtl ? "شكل طباعة الفاتورة (Format)" : "Invoice Print Format"}
+            </label>
+            <div className="flex flex-col sm:flex-row gap-4">
+              <button
+                onClick={() => updateSettings("invoiceFormat", "ticket")}
+                className={`flex-1 p-5 rounded-2xl border-2 transition-all flex items-center justify-center gap-3 ${
+                  appData.settings.invoiceFormat === "ticket" || !appData.settings.invoiceFormat
+                    ? "border-primary bg-primary/5 text-primary"
+                    : "border-slate-200 bg-slate-50 text-slate-400 hover:border-primary/50 hover:bg-primary/5"
+                }`}
+              >
+                <Receipt size={24} />
+                <span className="font-black uppercase tracking-widest text-[11px]">
+                  {isRtl ? "وصل حراري (Ticket)" : "Thermal Receipt"}
+                </span>
+              </button>
+              <button
+                onClick={() => updateSettings("invoiceFormat", "a4")}
+                className={`flex-1 p-5 rounded-2xl border-2 transition-all flex items-center justify-center gap-3 ${
+                  appData.settings.invoiceFormat === "a4"
+                    ? "border-primary bg-primary/5 text-primary"
+                    : "border-slate-200 bg-slate-50 text-slate-400 hover:border-primary/50 hover:bg-primary/5"
+                }`}
+              >
+                <FileText size={24} />
+                <span className="font-black uppercase tracking-widest text-[11px]">
+                  {isRtl ? "ورقة عادية (A4)" : "A4 Document"}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* AI Assistant Settings */}
+      <div className="premium-card">
+        <div className="flex items-center gap-4 mb-8">
+          <div className="h-14 w-14 rounded-2xl bg-blue-50 flex items-center justify-center text-blue-600 border border-blue-100">
+            <Sparkles size={28} />
+          </div>
+          <div className={isRtl ? "text-right flex-1" : "text-left flex-1"}>
+            <h3 className="text-2xl font-black text-slate-800 italic tracking-tight">
+              {isRtl ? "المحلل الذكي (Gemini AI)" : "AI Data Analyzer"}
+            </h3>
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-1">
+              {isRtl ? "مفتاح الذكاء الاصطناعي لتحليل البيانات" : "Configure Gemini API for smart insights"}
+            </p>
+          </div>
+        </div>
+        
+        <div className={`space-y-2 ${isRtl ? "text-right" : "text-left"}`}>
+          <label className="form-label">{isRtl ? "مفتاح GEMINI_API_KEY" : "GEMINI_API_KEY"}</label>
+          <input
+            type="password"
+            placeholder={isRtl ? "أدخل مفتاح Google Gemini API هنا..." : "Enter your Google Gemini API key..."}
+            value={appData.settings.geminiApiKey || ""}
+            onChange={(e) => updateSettings("geminiApiKey", e.target.value)}
+            className="form-input font-mono"
+          />
+          <p className={`text-[11px] font-medium text-slate-500 mt-2 ${isRtl ? "text-right" : "text-left"}`}>
+            {isRtl 
+              ? "للحصول على مفتاح مجاني، قم بزيارة: Google AI Studio. هذا المفتاح يظل مخزناً بأمان في جهازك ولن يتم مشاركته."
+              : "Get your free API key from Google AI Studio. The key is stored securely on your local device."}
+          </p>
+        </div>
+      </div>
+
+      {/* Password Change */}
+      <div className="premium-card">
+        <div className="flex items-center gap-4 mb-10">
+          <div className="h-14 w-14 rounded-2xl bg-primary/10 flex items-center justify-center text-primary border border-primary/20">
+            <Key size={28} />
+          </div>
+          <div className={isRtl ? "text-right" : "text-left"}>
+            <h3 className="text-2xl font-black text-slate-800 italic tracking-tight">
+              {t("password_change")}
+            </h3>
+            <p className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mt-1">
+              Admin protection
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handlePassChange} className="space-y-6">
+          {passMsg && (
+            <div
+              className={`p-4 rounded-xl text-xs font-black uppercase ${passMsg.type === "error" ? "bg-red-50 text-red-600" : "bg-green-50 text-green-600"}`}
+            >
+              {passMsg.text}
+            </div>
+          )}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <input
+              type="password"
+              placeholder={t("current_pass")}
+              value={currentPass}
+              onChange={(e) => setCurrentPass(e.target.value)}
+              className="form-input text-center"
+            />
+            <input
+              type="password"
+              placeholder={t("new_pass")}
+              value={newPass}
+              onChange={(e) => setNewPass(e.target.value)}
+              className="form-input text-center"
+            />
+          </div>
+          <button
+            type="submit"
+            className="w-full py-5 rounded-[20px] bg-slate-900 text-white font-black uppercase tracking-widest text-xs hover:bg-black transition-all"
+          >
+            {t("save_pass")}
+          </button>
+        </form>
+      </div>
+
+      {/* Unified Backup & Sync */}
+      <div className="premium-card border-violet-200">
+        <div className="flex items-center gap-4 mb-10">
+          <div className="h-14 w-14 rounded-2xl bg-violet-100 flex items-center justify-center text-violet-600 border border-violet-200">
+            <Zap size={28} />
+          </div>
+          <div className={isRtl ? "text-right flex-1" : "text-left flex-1"}>
+            <h3 className="text-2xl font-black text-slate-800 italic tracking-tight">
+              {isRtl ? "النسخ الاحتياطي والمزامنة السحابية" : "Backup & Cloud Sync"}
+            </h3>
+            <p className="text-[10px] font-black text-violet-500 uppercase tracking-[0.2em] mt-1">
+              {isRtl ? "حماية وتأمين كامل لبيانات المحل" : "Full permanent database safety"}
+            </p>
+          </div>
+        </div>
+
+        {/* Cloud Sync Section */}
+        {syncStatus && (
+          <div className={`p-5 rounded-2xl text-xs font-black mb-8 border transition-all ${
+            syncStatus.type === "success" 
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800" 
+              : syncStatus.type === "error"
+              ? "bg-rose-50 border-rose-200 text-rose-800"
+              : "bg-amber-50 border-amber-200 text-amber-800"
+          }`}>
+            <div className="flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-current animate-ping" />
+              {syncStatus.text}
+            </div>
+          </div>
+        )}
+
+        {isFirebaseLoading ? (
+          <div className="py-8 text-center text-xs font-black uppercase tracking-widest text-violet-600 animate-pulse">
+            {isRtl ? "جاري الاتصال بقاعدة البيانات السحابية..." : "Communicating with Firebase cloud..."}
+          </div>
+        ) : !firebaseUser ? (
+          <div className="space-y-6">
+            <p className={`text-xs font-bold text-slate-500 leading-relaxed ${isRtl ? "text-right" : "text-left"}`}>
+              {isRtl 
+                ? "بيانات متجرك مخزنة حالياً في المتصفح فقط. في حال قمت بمسح ذاكرة التخزين المؤقت، ستفقد سلعك ومبيعاتك وديون زبنائك. قم بربط النظام بحسابك السحابي لحماية تامة ومزامنة مبيعاتك حياً!"
+                : "Your shop is running offline. Clearing your browser cache will erase all items, client credits, and history. Connect to secure Google Drive to sync and safeguard your business in real-time."}
+            </p>
+            <button
+              onClick={onLogin}
+              className="w-full px-8 py-5 rounded-2xl bg-violet-600 text-white font-black text-xs uppercase tracking-widest hover:bg-violet-700 transition-all flex items-center justify-center gap-3 shadow-lg shadow-violet-600/10 cursor-pointer"
+            >
+              <Users size={18} />
+              {isRtl ? "تفعيل المزامنة وربط حساب Google" : "Activate cloud sync & Google login"}
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-8">
+            <div className={`flex items-center gap-4 p-5 rounded-[24px] bg-violet-50/50 border border-violet-100 ${isRtl ? "flex-row-reverse text-right" : "flex-row text-left"}`}>
+              {firebaseUser.photoURL ? (
+                <img referrerPolicy="no-referrer" src={firebaseUser.photoURL} alt="User" className="h-10 w-10 rounded-full border-2 border-violet-500" />
+              ) : (
+                <div className="h-14 w-14 rounded-full bg-violet-200 border-2 border-violet-500 flex items-center justify-center text-violet-800 font-black">
+                  {firebaseUser.displayName?.charAt(0) || "U"}
+                </div>
+              )}
+              <div className="flex-1">
+                <p className="text-sm font-black text-slate-800">{firebaseUser.displayName}</p>
+                <p className="text-[10px] font-bold text-slate-400 font-mono mt-0.5">{firebaseUser.email}</p>
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-100 mt-2">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  {isRtl ? "نسخ احتياطي نشط وآمن" : "Secure Cloud Active"}
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <button
+                onClick={onBackup}
+                className="px-6 py-5 rounded-2xl bg-slate-900 border border-slate-800 text-white font-black text-xs uppercase tracking-widest hover:bg-black transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+              >
+                <Upload size={18} />
+                {isRtl ? "رفع وحفظ البيانات سحابياً" : "Sync & Upload to Cloud"}
+              </button>
+
+              <button
+                onClick={onRestore}
+                className="px-6 py-5 rounded-2xl bg-white border border-slate-200 text-slate-700 font-black text-xs uppercase tracking-widest hover:bg-slate-50 transition-all flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+              >
+                <Download size={18} />
+                {isRtl ? "استرجاع البيانات من السحاب" : "Restore from Cloud"}
+              </button>
+            </div>
+
+            <div className="border-t border-slate-100 pt-6 flex justify-between items-center text-[10px] font-black text-slate-400 uppercase tracking-wider">
+              <span>{isRtl ? "محمي بواسطة تكنولوجيا Google Drive" : "Secured by Google Drive engine"}</span>
+              <button onClick={onLogout} className="text-red-500 hover:underline cursor-pointer">
+                {isRtl ? "فصل الحساب" : "Disconnect Cloud"}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Local Backup Section */}
+        <div className="mt-10 pt-8 border-t border-slate-200 border-dashed">
+          <div className={`flex items-center gap-3 mb-6 ${isRtl ? "flex-row-reverse" : "flex-row"}`}>
+            <ShieldCheck size={20} className="text-slate-400" />
+            <h4 className="text-[11px] font-black text-slate-500 uppercase tracking-widest">
+              {isRtl ? "خيارات محلية (متقدمة)" : "Local Database Controls (Advanced)"}
+            </h4>
+          </div>
+          
+          <div className="flex flex-wrap gap-4">
+            <button
+              className="px-6 py-4 rounded-xl bg-white border border-slate-200 text-slate-600 font-black text-[10px] uppercase tracking-[0.2em] hover:bg-slate-50 transition-all flex items-center gap-3 shadow-sm flex-1 sm:flex-none justify-center"
+              onClick={async () => {
+                if ((window as any).electron && (window as any).electron.exportBackup) {
+                  const success = await (window as any).electron.exportBackup(appData);
+                  if (success) alert(isRtl ? "تم تصدير النسخة الاحتياطية بنجاح" : "Backup exported successfully");
+                } else {
+                  const blob = new Blob([JSON.stringify(appData, null, 2)], {
+                    type: "application/json",
+                  });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `pos-backup-${new Date().toISOString().split("T")[0]}.json`;
+                  a.click();
+                }
+              }}
+            >
+              <Download size={16} />
+              {t("export")}
+            </button>
+
+            <button
+              className="px-6 py-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 font-black text-[10px] uppercase tracking-[0.2em] hover:bg-emerald-600 hover:text-white transition-all flex items-center gap-3 shadow-sm flex-1 sm:flex-none justify-center"
+              onClick={async () => {
+                if ((window as any).electron && (window as any).electron.importBackup) {
+                  const data = await (window as any).electron.importBackup();
+                  if (data) {
+                    if (confirm(isRtl ? "هل أنت متأكد؟ سيتم استبدال جميع البيانات الحالية بالنسخة الاحتياطية!" : "Are you sure? Current data will be replaced by the backup!")) {
+                      await (window as any).electron.writeDatabase(data);
+                      window.location.reload();
+                    }
+                  }
+                } else {
+                  alert(isRtl ? "غير مدعوم في المتصفح" : "Not supported in browser");
+                }
+              }}
+            >
+              <Download size={16} className="rotate-180" />
+              {isRtl ? "استيراد" : "Import"}
+            </button>
+
+            <button
+              className="px-6 py-4 rounded-xl bg-red-50 border border-red-200 text-red-600 font-black text-[10px] uppercase tracking-[0.2em] hover:bg-red-600 hover:text-white transition-all flex items-center gap-3 shadow-sm flex-1 sm:flex-none justify-center sm:ml-auto"
+              onClick={async () => {
+                if (confirm("هل أنت متأكد؟ سيتم مسح جميع البيانات نهائياً!")) {
+                  localStorage.removeItem("POS_LOCAL_DATA");
+                  if ((window as any).electron && (window as any).electron.writeDatabase) {
+                    await (window as any).electron.writeDatabase(null); // Will reset
+                  }
+                  window.location.reload();
+                }
+              }}
+            >
+              <Trash2 size={16} />
+              {t("clear")}
+            </button>
+          </div>
+        </div>
+      </div>
+
+
+
+      {/* Invoice Preview Modal */}
+      <AnimatePresence>
+        {showPreviewModal && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-slate-100 rounded-[32px] w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col shadow-2xl border border-slate-200"
+            >
+              <div className="p-6 border-b border-slate-200 flex justify-between items-center bg-white">
+                <h3 className="text-xl font-black text-slate-800 italic">
+                  {isRtl ? "معاينة الفاتورة التجريبية" : "Sample Invoice Preview"}
+                </h3>
+                <button
+                  onClick={() => setShowPreviewModal(false)}
+                  className="h-10 w-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-rose-100 hover:text-rose-600 transition-all"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              <div className="p-6 overflow-y-auto custom-scrollbar flex-1 flex justify-center bg-slate-100">
+                <div className="w-full max-w-full shadow-lg bg-white overflow-hidden" style={{ minHeight: '400px' }}>
+                  <PrintableInvoice
+                    sale={{
+                      id: "SAMPLE-123",
+                      total: 150.50,
+                      discount: 10.00,
+                      finalTotal: 140.50,
+                      paymentMethod: "cash",
+                      date: new Date().toISOString(),
+                      userId: "admin-1",
+                      items: [
+                        { productId: "1", name: isRtl ? "منتج تجريبي 1" : "Sample Item 1", qty: 2, price: 50.25, costPrice: 40 },
+                        { productId: "2", name: isRtl ? "منتج تجريبي 2" : "Sample Item 2", qty: 1, price: 50.00, costPrice: 30 }
+                      ]
+                    }}
+                    t={t}
+                    isRtl={isRtl}
+                    clients={[]}
+                    settings={appData.settings}
+                  />
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+    </motion.div>
+  );
+}
+

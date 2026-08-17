@@ -22,7 +22,7 @@ if (!content.includes('activeTab === "suppliers"')) {
 }
 
 // 4. Add 'suppliers' to the Sidebar. Let's find the array of tabs.
-// In MOURAD, they usually map over an array like `const menuItems = [...]` or `const tabs = [...]`.
+// In GAMRA, they usually map over an array like `const menuItems = [...]` or `const tabs = [...]`.
 // Let's search for `{ id: "stock", `
 if (content.includes('id: "stock"')) {
     content = content.replace(/\{ id: "stock",([^}]+)\},/, match => `${match}\n      { id: "suppliers", label: isRtl ? "الموردين" : "Suppliers", icon: Store, role: "stock" },`);

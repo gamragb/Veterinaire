@@ -23,8 +23,10 @@ contextBridge.exposeInMainWorld('electron', {
     ipcRenderer.removeAllListeners('update_not_available');
     ipcRenderer.on('update_not_available', () => callback());
   },
+  getMachineId: () => ipcRenderer.invoke('get_machine_id'),
   readDatabase: () => ipcRenderer.invoke('read_db'),
   writeDatabase: (data) => ipcRenderer.invoke('write_db', data),
   exportBackup: (data) => ipcRenderer.invoke('export_backup', data),
-  importBackup: () => ipcRenderer.invoke('import_backup')
+  importBackup: () => ipcRenderer.invoke('import_backup'),
+  printHtmlToPdf: (html, filename) => ipcRenderer.invoke('print_html_to_pdf', html, filename)
 });

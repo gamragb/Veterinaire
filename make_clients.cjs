@@ -1,7 +1,7 @@
 const fs = require('fs');
 
 const inputPath = 'C:/Users/HP/Downloads/gamra/src/pages/CustomerList.tsx';
-const outputPath = 'C:/Users/HP/Downloads/MOURAD/src/views/GamraClientsView.tsx';
+const outputPath = 'C:/Users/HP/Downloads/GAMRA/src/views/GamraClientsView.tsx';
 
 let content = fs.readFileSync(inputPath, 'utf8');
 
